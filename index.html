@@ -185,7 +185,7 @@ tr:hover td{background:var(--bg2)}
   <hr class="divider">
   <div class="section-title">Ranking completo</div>
   <div class="tw"><table>
-    <thead><tr><th>#</th><th>Empresa</th><th>Produto</th><th>País</th><th>Porto</th><th>Volume (kg)</th><th>FX estimado</th><th>Score</th></tr></thead>
+    <thead><tr><th>#</th><th>Empresa</th><th>Produto</th><th>País</th><th>Porto</th><th>Volume (m³)</th><th>FX estimado</th><th>Score</th></tr></thead>
     <tbody id="top-body"></tbody>
   </table></div>
 </div>
@@ -197,7 +197,7 @@ tr:hover td{background:var(--bg2)}
   </div>
   <div class="section-title">Detalhe por NCM</div>
   <div class="tw"><table>
-    <thead><tr><th>NCM</th><th>Descrição</th><th>Categoria</th><th>Volume (kg)</th><th>Participação</th><th>Importadores</th><th>FX estimado</th></tr></thead>
+    <thead><tr><th>NCM</th><th>Descrição</th><th>Categoria</th><th>Volume (m³)</th><th>Participação</th><th>Importadores</th><th>FX estimado</th></tr></thead>
     <tbody id="prod-body"></tbody>
   </table></div>
 </div>
@@ -223,7 +223,7 @@ tr:hover td{background:var(--bg2)}
 </div>
 
 <div id="page-radar" class="page">
-  <div class="alert-strip">Score A = volume acima de 150M kg · FX acima de USD 90M. Priorize esses contatos.</div>
+  <div class="alert-strip">Score A = volume acima de 250 mil m³ (B ≥ 100 mil m³) · FX acima de USD 90M. Priorize esses contatos.</div>
   <div class="tw"><table>
     <thead><tr><th>Empresa</th><th>Score</th><th>Volume</th><th>FX (USD)</th><th>Categoria</th><th>País</th><th>Porto</th><th>Ação</th></tr></thead>
     <tbody id="radar-body"></tbody>
@@ -243,10 +243,26 @@ const COLORS=["#378ADD","#1D9E75","#D85A30","#D4537E","#BA7517","#639922","#E24B
 const MOEDA={"ARÁBIA SAUDITA":"USD","ESTADOS UNIDOS":"USD","QATAR":"USD","NIGÉRIA":"USD","IRAQUE":"USD","EAU":"USD","ANGOLA":"USD","REINO UNIDO":"USD/GBP","RÚSSIA":"USD","TRINIDAD E TOBAGO":"USD","HOLANDA":"USD/EUR","ARGENTINA":"USD","BOLÍVIA":"USD","NORUEGA":"USD/NOK","MÉXICO":"USD"};
 const MESES={"1":"Jan","2":"Fev","3":"Mar","4":"Abr","5":"Mai","6":"Jun","7":"Jul","8":"Ago","9":"Set","10":"Out","11":"Nov","12":"Dez"};
 let ALL=[],DATA=[];
-function fK(n){if(n>=1e9)return(n/1e9).toFixed(2)+"B kg";if(n>=1e6)return(n/1e6).toFixed(1)+"M kg";return(n/1e3).toFixed(0)+"K kg";}
+// Volume em m³: ANP publica kg; convertido por densidade média do produto (kg/m³). Campo r.kg passa a guardar m³; original em r.kg_orig.
+function dens(ncm){const n=String(ncm);
+  if(n.startsWith("2709"))return 860;
+  if(n.startsWith("271111"))return 450;
+  if(n.startsWith("271112"))return 510;
+  if(n.startsWith("271113"))return 580;
+  if(n.startsWith("271119"))return 550;
+  if(n.startsWith("271121"))return 450;
+  if(n.startsWith("27101921")||n.startsWith("27101922"))return 840;
+  if(n.startsWith("271019")&&n.slice(0,8)>="27101931"&&n.slice(0,8)<="27101999"){if(n.startsWith("2710194"))return 800;return n.startsWith("2710193")||n.startsWith("2710196")?980:880;}
+  if(n.startsWith("271012")||n.startsWith("271011"))return 745;
+  if(n.startsWith("3826"))return 880;
+  if(n.startsWith("2207"))return 790;
+  if(n.startsWith("2713")||n.startsWith("271320"))return 1030;
+  if(n.startsWith("3403"))return 900;
+  return 850;}
+function fK(n){if(n>=1e6)return(n/1e6).toFixed(2)+"M m³";if(n>=1e3)return(n/1e3).toFixed(1)+"K m³";return Math.round(n)+" m³";}
 function fU(n){if(n>=1e9)return"$"+(n/1e9).toFixed(2)+"B";if(n>=1e6)return"$"+(n/1e6).toFixed(1)+"M";return"$"+(n/1e3).toFixed(0)+"K";}
 function getCat(ncm){for(let c in CAT_M)if(CAT_M[c].includes(String(ncm)))return c;return"Outros";}
-function score(kg){if(kg>=200e6)return"A";if(kg>=80e6)return"B";return"C";}
+function score(m3){if(m3>=250e3)return"A";if(m3>=100e3)return"B";return"C";}
 function scoreBadge(kg){const s=score(kg),m={A:"b-red",B:"b-amber",C:"b-green"};return`<span class="badge ${m[s]}">Score ${s}</span>`;}
 function bar(label,val,max,color,sub){const p=max>0?Math.round(val/max*100):0;return`<div class="bar-wrap"><div class="bar-label"><span title="${label}">${label}</span><span>${sub||fK(val)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${p}%;background:${color}"></div></div></div>`;}
 function nncm(ncm){const n=String(ncm).replace(/\D/g,"");return n.length===9?n.substring(0,8):n.padStart(8,"0");}
@@ -262,7 +278,7 @@ async function loadData(){
     const d2025=r2025.status==="fulfilled"?(r2025.value||[]):[];
     const combined=[...d2026.map(r=>({...r,_ano:"2026"})),...d2025.map(r=>({...r,_ano:"2025"}))];
     if(combined.length>0){
-      ALL=combined.map(r=>({...r,ncm:nncm(r.ncm),ncm_desc:NCM_D[nncm(r.ncm)]||r.ncm_desc||("NCM "+nncm(r.ncm)),categoria:getCat(nncm(r.ncm))!=="Outros"?getCat(nncm(r.ncm)):(r.categoria||"Outros")}));
+      ALL=combined.map(r=>({...r,kg_orig:r.kg,kg:r.kg/dens(nncm(r.ncm)),ncm:nncm(r.ncm),ncm_desc:NCM_D[nncm(r.ncm)]||r.ncm_desc||("NCM "+nncm(r.ncm)),categoria:getCat(nncm(r.ncm))!=="Outros"?getCat(nncm(r.ncm)):(r.categoria||"Outros")}));
       if(meta.status==="fulfilled"&&meta.value&&meta.value.updated_at){
         const u=new Date(meta.value.updated_at);
         dateChip.textContent=`Atualizado ${u.toLocaleDateString("pt-BR")} ${u.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`;
@@ -344,7 +360,7 @@ function renderRadar(){
   const byEmp={};DATA.forEach(r=>{if(!byEmp[r.empresa])byEmp[r.empresa]={...r,kg:0,fx:0};byEmp[r.empresa].kg+=r.kg;byEmp[r.empresa].fx+=r.fx_est;});
   const rows=Object.values(byEmp).sort((a,b)=>b.fx-a.fx),maxFx=rows[0]?rows[0].fx:1;
   document.getElementById("radar-body").innerHTML=rows.map(r=>{const s=score(r.kg),acao={A:`<span class="badge b-red">Imediato</span>`,B:`<span class="badge b-amber">Esta semana</span>`,C:`<span class="badge b-gray">Monitorar</span>`}[s],pct=Math.round(r.fx/maxFx*70);return`<tr><td style="font-weight:600;font-size:12px">${r.empresa.split(" ").slice(0,3).join(" ")}</td><td>${scoreBadge(r.kg)}</td><td>${fK(r.kg)}</td><td><div style="display:flex;align-items:center;gap:4px"><div style="width:${pct}px;min-width:4px;height:5px;border-radius:3px;background:var(--blue)"></div><span style="font-size:11px;color:var(--blue);font-weight:600">${fU(r.fx)}</span></div></td><td><span class="badge b-teal" style="font-size:10px">${r.categoria||getCat(r.ncm)}</span></td><td style="font-size:11px">${r.pais}</td><td style="font-size:11px">${r.ua}</td><td>${acao}</td></tr>`;}).join("")||`<tr><td colspan="8" class="empty">Sem dados</td></tr>`;
-  document.getElementById("hist-wrap").innerHTML=`<div class="section-title" style="margin-bottom:8px">Volume mensal</div>`+["Ago/25","Set/25","Out/25","Nov/25","Dez/25","Jan/26"].map((m,i)=>bar(m,[1.8,2.1,2.4,2.0,2.3,2.6][i],2.6,COLORS[0],[1.8,2.1,2.4,2.0,2.3,2.6][i]+"B kg")).join("");
+  {const mm={};DATA.forEach(r=>{const k=r._ano+"-"+String(r.mes).padStart(2,"0");mm[k]=(mm[k]||0)+r.kg;});const ks=Object.keys(mm).sort().slice(-12),mx=Math.max(...ks.map(k=>mm[k]),1);document.getElementById("hist-wrap").innerHTML=`<div class="section-title" style="margin-bottom:8px">Volume mensal (m³, dados ANP)</div>`+(ks.map(k=>{const[y,m]=k.split("-");return bar((MESES[String(+m)]||m)+"/"+y.slice(2),mm[k],mx,COLORS[0]);}).join("")||`<div class="empty">Sem dados</div>`);}
   document.getElementById("tl-wrap").innerHTML=`<div class="section-title" style="margin-bottom:10px">Eventos</div>`+[{d:"Ago/2026",b:"Próxima atualização ANP"},{d:"Jan/2026",b:"Dados reais ANP carregados"},{d:"Dez/2025",b:"Pico sazonal +15%"},{d:"Out/2025",b:"Acelen Mataripe entra no relatório"}].map(e=>`<div class="tl-item"><div class="tl-dot"></div><div class="tl-date">${e.d}</div><div class="tl-body">${e.b}</div></div>`).join("");
 }
 function copyPrompt(text){navigator.clipboard.writeText(text).then(()=>{const t=event.target,orig=t.textContent;t.textContent="Copiado!";setTimeout(()=>t.textContent=orig,1500);}).catch(()=>alert(text));}
